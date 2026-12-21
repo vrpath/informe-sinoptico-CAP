@@ -31,6 +31,15 @@ header p{margin:6px 0 0;color:var(--soft);font-size:14px;max-width:70ch}
 .org{font-size:13px;color:var(--soft);align-self:center;margin-right:4px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
 .grp{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-right:16px;margin-right:8px;border-right:2px solid var(--line)}.grp:last-child{border-right:0}
 </style>
+<style>
+.foci .card{border:1.5px solid var(--line);padding:10px 12px;margin:10px 0}
+.foci .card h3{font-size:16px;font-weight:800;margin:0 0 6px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.foci .card .f{padding:6px 0}
+.foci .addf{border:2px solid var(--ink);background:var(--bg);color:var(--ink);padding:8px 14px;min-height:44px;cursor:pointer;font-weight:700;margin-top:6px}
+.foci .rmf{border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:4px 10px;min-height:36px;cursor:pointer;font-weight:600;font-size:14px}
+.foci .capnote{font-size:13px;color:var(--soft);border-left:3px solid var(--line);padding:4px 10px;margin:6px 0}
+.credit{max-width:1400px;margin:0 auto;padding:16px;border-top:1px solid var(--line);color:var(--soft);font-size:13px}
+</style>
 <header>
 <div>
 <h1>Informe sinóptico CAP</h1>
@@ -713,6 +722,52 @@ function casc(f,i,base){const c=f.cas&&f.cas[i];const leaf=c&&vis(c)?value(c):''
  if(base==='Presente')return /presente/i.test(leaf)?leaf:'Presente, '+leaf.charAt(0).toLowerCase()+leaf.slice(1);
  if(LEAFONLY.test(base))return leaf;
  return base+': '+leaf}
+
+/* ---------- Otros focos tumorales (según cada protocolo CAP) ---------- */
+const FOC_SKIP=/^(cb|gynbmk|lymphoid|myeloid|bi|bd|md|gistbx|cervixbx|bladderbx|softbx|melbx|prostate)$/;
+const FOC_SEP={co:'El CAP indica completar un informe sinóptico separado para cada sitio primario (p. ej. ángulo hepático y colon transverso).',re:'El CAP indica completar un informe sinóptico separado para cada sitio primario.',gist:'El CAP indica completar un informe sinóptico separado para cada sitio primario (p. ej. estómago e intestino delgado).',melanoma:'El CAP indica completar un informe sinóptico separado para cada sitio primario.',oral:'El CAP indica completar un informe sinóptico separado para cada sitio primario.',larynx:'El CAP indica completar un informe sinóptico separado para cada sitio primario.',hnskin:'El CAP indica completar un informe sinóptico separado para cada tumor primario.',ovary:'Si hay tumores malignos bilaterales de distinto tipo histológico, el CAP indica un informe sinóptico separado para cada uno. Si hay un tumor borderline y uno maligno del mismo tipo, prevalece el informe del maligno.',lung:'Los tumores morfológicamente distintos que se consideran cánceres pulmonares primarios separados requieren informes sinópticos separados (registrarlos también en "Tumores sincrónicos"). Los nódulos multifocales de histología similar (p. ej. vidrio esmerilado / lepídicos o carcinoides) se informan en un solo informe con el sufijo m.'};
+const FOC_CFG={
+ mi:{ids:['tid','site_q','site_h','site_d','site_x','site','hist','hist_p','hist_v','hist_m','g_na','g_t','g_n','g_m','g_tot','sz','sz_mm','sz_o'],max:5,note:'Según el CAP, para tumores multifocales con características diferentes pueden repetirse 4 elementos: sitio, tipo histológico, grado histológico y tamaño, con un identificador único para cada carcinoma (p. ej. "Lesión 2"), hasta 5 carcinomas invasores, en lo posible de mayor a menor. El pT se asigna por el carcinoma de mayor tamaño (sufijo m). Los carcinomas bilaterales se informan en informes separados.'},
+ thyroid:{labels:[/^Identificador del tumor/,/^Sitio del tumor/,/^Tamaño tumoral/,/^Tipo histológico/,/^Índice mitótico/,/^Índice de marcación con Ki-67/,/^Necrosis tumoral/,/^Angioinvasión/,/^Invasión linfática/,/^Invasión perineural/,/^Extensión extratiroidea/,/^Estado de los márgenes/],note:'Según el CAP, con múltiples tumores del mismo linaje celular (p. ej. carcinoma papilar multifocal, carcinoma folicular) pueden repetirse 10 elementos para los tumores clínicamente relevantes: sitio, tipo histológico, tamaño, actividad proliferativa, necrosis, angioinvasión, invasión linfática, invasión perineural, extensión extratiroidea y estado de márgenes. El pT se basa en los peores hallazgos del conjunto de tumores del mismo linaje. Los focos que no modifican la conducta pueden detallarse en Hallazgos adicionales. Para el carcinoma medular de tiroides (y los carcinomas mixtos medular y derivado de células foliculares), usar un informe sinóptico separado.'},
+ hcc:{sec:/^CARACTERÍSTICAS DEL TUMOR/,max:10,note:'Según el CAP, con tumores múltiples esta sección se repite para los nódulos de mayor tamaño (hasta 10), cada uno con su identificación. Para el grado histológico se consigna el peor.'},
+ _def:{labels:[/^Identificador/,/^Sitio del tumor/,/^(Tamaño tumoral|Tamaño del tumor)/,/^Tipo histológico/,/^Grado (histológico|nuclear)/],note:'Este protocolo CAP no prevé repetir ítems para cada foco: el pT se asigna por el tumor de mayor tamaño (sufijo m o T(#)). Si te resulta útil, describí acá los demás focos.'}};
+function focCfg(){const p=P[cur];if(FOC_SKIP.test(cur))return null;const all=p.secs.flatMap((s,si)=>s.f.map(f=>({si,f})));
+ const tf=all.find(x=>/^Tipo histológico/.test(x.f.l||''));if(!tf)return null;
+ if(FOC_SEP[cur])return {sep:FOC_SEP[cur],sec:tf.si};
+ const cfg=FOC_CFG[cur]||FOC_CFG._def;let set=[];
+ if(cfg.ids)set=all.filter(x=>cfg.ids.includes(x.f.id));
+ else if(cfg.sec){const si=p.secs.findIndex(s=>cfg.sec.test(s.t));set=si<0?[]:p.secs[si].f.map(f=>({si,f}))}
+ else{for(let i=0;i<all.length;i++){const x=all[i];if(x.f.c||x.f.casP)continue;if(!cfg.labels.some(r=>r.test(x.f.l||'')))continue;set.push(x);for(let j=i+1;j<all.length&&all[j].si===x.si&&(all[j].f.c||all[j].f.casP);j++)set.push(all[j])}}
+ set=set.filter(x=>x.f.t!=='hint');if(!set.length)return null;
+ const ff=all.find(x=>/^(Focalidad|Número de (tumores|focos))/i.test(x.f.l||'')&&x.f.o&&x.f.o.some(o=>/multifoc|múltipl|multicéntr|bilateral|más de un/i.test(o.l)));
+ return {fields:set.map(x=>x.f),sec:Math.max(...set.map(x=>x.si)),foc:ff?ff.f:null,note:cfg.note,max:cfg.max||null}}
+function focOn(c){if(!c)return false;if(c.sep||!c.foc)return true;const x=V[c.foc.id];const idx=Array.isArray(x)?x:(x===''||x===undefined?[]:[x]);return idx.some(i=>{const o=c.foc.o[i];return o&&/multifoc|múltipl|multicéntr|bilateral|más de un/i.test(o.l)})}
+function focV(c,n){const W={...V};for(const f of c.fields){for(const k of Object.keys(W))if(k===f.id||k.startsWith(f.id+'_s'))delete W[k]}return Object.assign(W,(V.__foci||[])[n]||{})}
+function withV(W,fn){const s=V;V=W;try{return fn()}finally{V=s}}
+function focCtl(f,n){let s=ctl(f);const e=x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+ s=s.replace(new RegExp('id="f_'+e(f.id),'g'),'id="fo'+n+'_'+f.id).replace('data-id="'+f.id+'"','data-fid="'+n+'|'+f.id+'"').replace('data-ms="'+f.id+'"','data-fms="'+n+'|'+f.id+'"').replace(new RegExp('data-spec="'+e(f.id)+'_s','g'),'data-fspec="'+n+'|'+f.id+'_s').replace('id="tg_'+f.id+'"','id="fotg'+n+'_'+f.id+'"');return s}
+function renderFoci(){const box=$('#foci');if(!box)return;const c=focCfg();if(!c)return;
+ if(c.sep){box.style.borderTop='0';box.innerHTML='<p class="capnote"><b>Tumores múltiples:</b> '+esc(c.sep)+'</p>';return}
+ const L=V.__foci||[];
+ if(!c.foc&&!L.length){box.innerHTML='<button type="button" class="addf" data-addfoc="1">Agregar otro foco tumoral</button>';return}
+ box.innerHTML='<h2>Otros focos tumorales</h2><p class="capnote">'+esc(c.note)+'</p><p class="note">El foco 1 es el descrito arriba.</p>'+L.map((x,n)=>'<div class="card" data-card="'+n+'"><h3>Foco '+(n+2)+' <button type="button" class="rmf" data-rmfoc="'+n+'">Quitar</button></h3>'+
+  c.fields.map(f=>{if(f.t==='calc')return f.hide?'':'<div class="f" data-ff="'+n+'|'+f.id+'"><div class="lab">'+esc(f.l)+'</div><div class="calc" id="foc'+n+'_'+f.id+'">—</div></div>';
+   return '<div class="f" data-ff="'+n+'|'+f.id+'"><label for="fo'+n+'_'+f.id+'">'+esc(f.l)+'</label><div class="ctl">'+focCtl(f,n)+(f.note?'<span class="note">'+esc(f.note)+'</span>':'')+'</div></div>'}).join('')+'<p class="hint" data-fwarn="'+n+'" hidden></p></div>').join('')+
+  (c.max&&L.length+1>=c.max?'<p class="note">El CAP prevé hasta '+c.max+' tumores en este informe.</p>':'<button type="button" class="addf" data-addfoc="1">Agregar foco</button>');
+ L.forEach((x,n)=>{for(const f of c.fields){const v=x[f.id];if(f.t==='multi')focTags(f,n);else{const e=document.getElementById('fo'+n+'_'+f.id);if(e&&v!==undefined)e.value=v}
+   if(f.o)f.o.forEach((o,i)=>{if(o.s){const e=document.getElementById('fo'+n+'_'+f.id+'_s'+i);if(e)e.value=x[f.id+'_s'+i]??''}})}})}
+function focTags(f,n){const t=document.getElementById('fotg'+n+'_'+f.id);if(!t)return;const s=(((V.__foci||[])[n]||{})[f.id]||[]).map(String);t.innerHTML=s.map(i=>'<button type="button" data-frm="'+n+'|'+f.id+'" data-i="'+i+'">'+esc(f.o[i].l)+' <span aria-hidden="true">×</span></button>').join('');const sel=document.getElementById('fo'+n+'_'+f.id);if(sel)[...sel.options].forEach(o=>{if(o.value!=='')o.disabled=s.includes(o.value)})}
+function focUpd(){const box=$('#foci');if(!box)return;const c=focCfg();const on=focOn(c);box.hidden=!on;if(!on||c.sep)return;
+ (V.__foci||[]).forEach((x,n)=>{const W=focV(c,n);withV(W,()=>{for(const f of c.fields){const row=document.querySelector('[data-ff="'+n+'|'+f.id+'"]');if(row)row.hidden=!vis(f);
+   if(f.t==='calc'){const e=document.getElementById('foc'+n+'_'+f.id);if(e)e.textContent=f.f(V)||'—'}
+   if(f.o)f.o.forEach((o,i)=>{if(!o.s)return;const e=document.getElementById('fo'+n+'_'+f.id+'_s'+i);if(!e)return;e.hidden=!(f.t==='sel'?String(V[f.id])===String(i):(V[f.id]||[]).map(String).includes(String(i)))})}});
+  const w=document.querySelector('[data-fwarn="'+n+'"]');if(w){const msg=cur==='thyroid'?focThyWarn(c,n):'';w.textContent=msg;w.hidden=!msg}})}
+function focThyWarn(c,n){const t=c.fields.find(f=>/^Tipo histológico/.test(f.l));if(!t)return '';const W=focV(c,n);const o=t.o[W[t.id]];return o&&/medular/i.test(o.l)?'Según el CAP, el carcinoma medular (o mixto medular y folicular) se informa en un informe sinóptico separado.':''}
+function focTxt(){const c=focCfg();if(!c||c.sep||!focOn(c))return [];const out=[];
+ (V.__foci||[]).forEach((x,n)=>{const W=focV(c,n);const lines=withV(W,()=>c.fields.filter(f=>!f.noOut&&!f.casP&&f.t!=='hint'&&vis(f)).map(f=>{const v=value(f);return v?f.l+': '+v:''}).filter(Boolean));
+  if(lines.length){out.push('Foco '+(n+2));out.push(...lines)}});return out}
+function focSet(t){const [n,k]=(t.dataset.fid||t.dataset.fspec).split('|');V.__foci=V.__foci||[];(V.__foci[n]=V.__foci[n]||{})[k]=t.value;update()}
+function focMulti(t){const [n,id]=t.dataset.fms.split('|');const i=t.value;t.value='';if(i==='')return;const f=F(id);const x=(V.__foci[n]=V.__foci[n]||{});const ex=o=>/^(Ninguno|Ninguna|No identificad|No aplica|Todos los)/.test(o.l);let s=new Set((x[id]||[]).map(String));if(ex(f.o[i]))s=new Set();else f.o.forEach((o,k)=>{if(ex(o))s.delete(String(k))});s.add(String(i));x[id]=[...s].sort((a,b)=>a-b);focTags(f,n);update()}
 function vis(f){return !f.c||f.c(V)}
 function value(f){
  if(f.t==='calc')return f.f(V);
@@ -738,8 +793,8 @@ function renderForm(){
  $('#form').innerHTML='<p class="legend"><span class="req"></span> ítem obligatorio del CAP · '+esc(p.ver)+'</p>'+p.secs.map((s,si)=>'<section class="sec" data-s="'+si+'"><h2>'+esc(s.t)+'</h2>'+(s.note?'<p class="hint">'+esc(s.note)+'</p>':'')+s.f.map(f=>{
   if(f.t==='hint')return '<div class="f" data-f="'+f.id+'"><div></div><div class="hint" id="h_'+f.id+'"></div></div>';
   if(f.t==='calc')return f.hide?'':'<div class="f" data-f="'+f.id+'"><div class="lab">'+esc(f.l)+'</div><div class="calc" id="c_'+f.id+'">—</div></div>';
-  return '<div class="f" data-f="'+f.id+'"><label for="f_'+f.id+'" class="'+(f.req?'req':'')+'">'+esc(f.l)+'</label><div class="ctl">'+ctl(f)+(f.note?'<span class="note">'+esc(f.note)+'</span>':'')+'</div></div>'}).join('')+'</section>').join('');
- fill();update()}
+  return '<div class="f" data-f="'+f.id+'"><label for="f_'+f.id+'" class="'+(f.req?'req':'')+'">'+esc(f.l)+'</label><div class="ctl">'+ctl(f)+(f.note?'<span class="note">'+esc(f.note)+'</span>':'')+'</div></div>'}).join('')+'</section>'+(focCfg()&&focCfg().sec===si?'<section class="sec foci" id="foci" hidden></section>':'')).join('');
+ renderFoci();fill();update()}
 function tags(f){const t=document.getElementById('tg_'+f.id);if(!t)return;const s=(V[f.id]||[]).map(String);t.innerHTML=s.map(i=>'<button type="button" data-rm="'+f.id+'" data-i="'+i+'" aria-label="Quitar '+esc(f.o[i].l)+'">'+esc(f.o[i].l)+' <span aria-hidden="true">×</span></button>').join('');const sel=document.getElementById('f_'+f.id);if(sel)[...sel.options].forEach(o=>{if(o.value!=='')o.disabled=s.includes(o.value)})}
 function addMulti(id,i){const f=F(id);const ex=o=>/^(Ninguno|Ninguna|No identificad|No aplica|Todos los)/.test(o.l);let s=new Set((V[id]||[]).map(String));if(ex(f.o[i]))s=new Set();else f.o.forEach((o,k)=>{if(ex(o))s.delete(String(k))});s.add(String(i));V[id]=[...s].sort((a,c)=>a-c);tags(f);update()}
 function fill(){for(const f of fields()){const x=V[f.id];
@@ -753,24 +808,28 @@ function update(){
    if(f.t==='calc'){const c=$('#c_'+CSS.escape(f.id));if(c)c.textContent=f.f(V)||'—'}
    if(f.t==='hint'){const h=$('#h_'+CSS.escape(f.id));const html=show?esc(f.f(V))+(f.apply?' <button type="button" data-apply="'+f.id+'">Usar</button>':''):'';if(h.dataset.k!==html){h.innerHTML=html;h.dataset.k=html}}
    if(f.o)f.o.forEach((o,i)=>{if(!o.s)return;const e=$('#f_'+CSS.escape(f.id)+'_s'+i);if(!e)return;const on=f.t==='sel'?String(V[f.id])===String(i):(V[f.id]||[]).map(String).includes(String(i));e.hidden=!on})})});
- $('#txt').textContent=report();
+ focUpd();$('#txt').textContent=report();
  try{window.claude?.hot?.snapshot(()=>({cur,V}))}catch(e){}}
 function report(){
  const p=P[cur];const L=[p.head,p.ver,''];
- p.secs.forEach(s=>{if(s.c&&!s.c(V))return;const lines=[];
+ p.secs.forEach((s,si)=>{if(s.c&&!s.c(V))return;const lines=[];
   s.f.forEach(f=>{if(f.noOut||f.casP||f.t==='hint'||!vis(f))return;const val=value(f);if(val)lines.push(f.l+': '+val)});
-  if(lines.length){L.push(s.t.toUpperCase().replace('PTNM','pTNM'));L.push(...lines);L.push('')}});
+  if(lines.length){L.push(s.t.toUpperCase().replace('PTNM','pTNM'));L.push(...lines);L.push('')}
+  const fc=focCfg();if(fc&&fc.sec===si){const ft=focTxt();if(ft.length){L.push('OTROS FOCOS TUMORALES');L.push(...ft);L.push('')}}});
  return L.length>3?L.join('\n').trim():'Completá el formulario: el texto aparece acá.'}
 
 /* ---------- Eventos ---------- */
-document.addEventListener('change',e=>{const t=e.target;
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset.fms){focMulti(t);return}if(t.dataset.fid||t.dataset.fspec){focSet(t);return}
  if(t.dataset.ms){if(t.value!=='')addMulti(t.dataset.ms,t.value);t.value='';return}
  if(t.dataset.id){const f=F(t.dataset.id);V[t.dataset.id]=t.value;update()}
  if(t.dataset.spec){V[t.dataset.spec]=t.value;update()}});
-document.addEventListener('input',e=>{const t=e.target;if(t.tagName==='SELECT')return;
+document.addEventListener('input',e=>{const t=e.target;if(t.tagName==='SELECT')return;if(t.dataset.fid||t.dataset.fspec){focSet(t);return}
  if(t.dataset.id){V[t.dataset.id]=t.value;update()}
  if(t.dataset.spec){V[t.dataset.spec]=t.value;update()}});
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.addfoc){V.__foci=[...(V.__foci||[]),{}];renderFoci();update();const c=focCfg();const n=V.__foci.length-1;const el=c&&c.fields?document.getElementById('fo'+n+'_'+c.fields.find(f=>f.t!=='calc').id):null;if(el)el.focus();return}
+ if(b.dataset.rmfoc!==undefined){V.__foci=(V.__foci||[]).filter((x,i)=>i!==+b.dataset.rmfoc);renderFoci();update();return}
+ if(b.dataset.frm){const [n,id]=b.dataset.frm.split('|');const x=V.__foci[n];x[id]=(x[id]||[]).map(String).filter(y=>y!==b.dataset.i);focTags(F(id),n);update();return}
  if(b.dataset.p){cur=b.dataset.p;V={};renderTabs();renderForm();$('#msg').textContent='';return}
  if(b.dataset.rm){const id=b.dataset.rm;V[id]=(V[id]||[]).map(String).filter(x=>x!==b.dataset.i);tags(F(id));update();const sel=document.getElementById('f_'+id);if(sel)sel.focus();return}
  if(b.dataset.apply){const f=F(b.dataset.apply);const want=f.apply(V);for(const [id,code] of Object.entries(want)){const g=F(id);const i=g.o.findIndex(o=>o.o===code);if(i>=0){V[id]=String(i);const el=$('#f_'+CSS.escape(id));if(el)el.value=String(i)}}update();return}
@@ -782,5 +841,6 @@ function start(d){if(d&&d.cur&&P[d.cur]){cur=d.cur;V=d.V||{}}renderTabs();render
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 }
 </script>
+<footer class="credit">Herramienta creada por Victoria S. Recalde con claude.ai · Basada en los protocolos CAP vigentes.</footer>
 </body>
 </html>
