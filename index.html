@@ -778,7 +778,7 @@ function value(f){
  return x}
 
 /* ---------- Render ---------- */
-function renderTabs(){const g={};for(const [k,p] of Object.entries(P))(g[p.org]=g[p.org]||[]).push([k,p]);const org=P[cur].org;$('#tabs').innerHTML='<label class="dd"><span>Sistema</span><select id="selOrg">'+Object.keys(g).map(o=>'<option'+(o===org?' selected':'')+'>'+esc(o)+'</option>').join('')+'</select></label><label class="dd"><span>Protocolo</span><select id="selP">'+g[org].map(([k,p])=>'<option value="'+k+'"'+(k===cur?' selected':'')+'>'+esc(p.tab||p.name)+'</option>').join('')+'</select></label>';$('#selOrg').onchange=e=>{const k=g[e.target.value][0][0];goP(k)};$('#selP').onchange=e=>goP(e.target.value)}
+function renderTabs(){const g={};for(const [k,p] of Object.entries(P))(g[p.org]=g[p.org]||[]).push([k,p]);const org=P[cur].org;$('#tabs').innerHTML='<label class="dd"><span>Sistema</span><select id="selOrg">'+Object.keys(g).sort((a,b)=>a.localeCompare(b,'es')).map(o=>'<option'+(o===org?' selected':'')+'>'+esc(o)+'</option>').join('')+'</select></label><label class="dd"><span>Protocolo</span><select id="selP">'+g[org].map(([k,p])=>'<option value="'+k+'"'+(k===cur?' selected':'')+'>'+esc(p.tab||p.name)+'</option>').join('')+'</select></label>';$('#selOrg').onchange=e=>{const k=g[e.target.value][0][0];goP(k)};$('#selP').onchange=e=>goP(e.target.value)}
 function __dbg(){return {P,fields,getV:()=>V,setV:x=>{V=x},update}}
 function goP(k){cur=k;V={};renderTabs();renderForm();$('#msg').textContent='';if(typeof save==='function')try{save()}catch(e){}}
 function ctl(f){
